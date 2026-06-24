@@ -84,3 +84,52 @@ func wrapForbidden(err error) error {
 	}
 	return kerrors.Forbidden("FORBIDDEN", err.Error()).WithCause(err)
 }
+
+// SkipOperations returns a Skip function that skips middleware for exact Kratos operations.
+// Generated Kratos operations are usually full method names such as /pkg.Service/Method.
+func SkipOperations(ops ...string) func(context.Context, any) bool {
+	set := make(map[string]struct{}, len(ops))
+	for _, op := range ops {
+		op = strings.TrimSpace(op)
+		if op != "" {
+			set[op] = struct{}{}
+		}
+	}
+	return func(ctx context.Context, _ any) bool {
+		_, ok := set[operation(ctx)]
+		return ok
+	}
+}
+
+// SkipOperationPrefixes returns a Skip function that skips middleware for operations
+// matching any supplied prefix.
+func SkipOperationPrefixes(prefixes ...string) func(context.Context, any) bool {
+	clean := make([]string, 0, len(prefixes))
+	for _, prefix := range prefixes {
+		prefix = strings.TrimSpace(prefix)
+		if prefix != "" {
+			clean = append(clean, prefix)
+		}
+	}
+	return func(ctx context.Context, _ any) bool {
+		op := operation(ctx)
+		for _, prefix := range clean {
+			if strings.HasPrefix(op, prefix) {
+				return true
+			}
+		}
+		return false
+	}
+}
+
+// OrSkip combines multiple Skip functions.
+func OrSkip(fns ...func(context.Context, any) bool) func(context.Context, any) bool {
+	return func(ctx context.Context, req any) bool {
+		for _, fn := range fns {
+			if fn != nil && fn(ctx, req) {
+				return true
+			}
+		}
+		return false
+	}
+}
